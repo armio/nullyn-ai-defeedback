@@ -4,6 +4,15 @@ All notable changes to the Nullyn AI package are documented here.
 Version numbers follow [pyproject.toml](pyproject.toml): patch bumps for
 fixes, minor bumps for features.
 
+## 0.4.2 — 2026-11-28
+
+Real-time callback hygiene (issue #17). No change in DSP behaviour.
+
+- The `nullyn rt` callback now copies each float32 input column into a preallocated float64 buffer (`np.copyto`) instead of `astype` on a strided view, writes the output channel in place, and records callback times in a fixed-size ring (trailing 4096 blocks) instead of an unbounded Python list.
+- Optional `--gc-freeze` freezes the Python GC after a warm-up block, and `--priority` asks for `nice -10`. Both are laptop hints, not required for correct audio. GC on/off/freeze was previously measured as no gain on the shared box (median 0.765 / p99 3.45 ms vs off 0.779 / 3.99 and freeze 0.813 / 3.87).
+- With a dummy engine (so only the wrapper is measured), tracemalloc peak over 200 callbacks of 192 samples went from 3500 bytes to 308 bytes. Wrapper wall time on this box was 7.29 µs → 12.13 µs; that is not a claimed speed-up. End to end, 48 kHz closed-loop p95/p99 is within the box's noise: 1.594–1.611 / 1.870–1.902 ms → 1.583–1.627 / 1.931–2.076 ms, interleaved with 0.4.1. The engine's own allocations are unchanged (peak 414 KiB) and are out of scope for this issue.
+- Bit-exact: a unit test pins the new callback's output to the previous `astype` path. Quality gate on all 575 held-out steady scenarios (SIMULATED): 0 howl flips, 0 dB LSD change, identical output fingerprint.
+
 ## 0.4.1 — 2026-11-28
 
 Notch bank bookkeeping without per-hit allocations (issue #14). No change in behaviour.
