@@ -81,3 +81,71 @@ def test_features_match_reference():
                     np.testing.assert_allclose(ca["x"], cb["x"], rtol=0, atol=1e-9)
                     assert ca["f"] == cb["f"]
         assert n_cands > 50
+
+
+def _analyze_v040(self):
+    """Verbatim copy of the v0.4.0 analyze (numpy.fft, np.abs**2, np.roll)."""
+    X = np.fft.rfft(self.buf * self.win)
+    P = 10 * np.log10(np.abs(X) ** 2 + 1e-12)
+    prev = self.hist[(self.t - 1) % HIST]
+    flux = float(np.mean(np.maximum(P - prev, 0)[self.kmin:self.kmax]))
+    i = self.t % HIST
+    self.hist[i] = P
+    self.flux_hist[i] = flux
+    lo, hi = self.kmin, self.kmax
+    seg = P[lo - 1:hi + 2]
+    is_pk = np.zeros(self.nb, dtype=bool)
+    is_pk[lo:hi + 1] = (seg[1:-1] > seg[:-2]) & (seg[1:-1] >= seg[2:])
+    d = np.zeros(self.nb)
+    k = np.nonzero(is_pk)[0]
+    if len(k):
+        a, b, c = P[k - 1], P[k], P[k + 1]
+        den = a - 2 * b + c
+        d[k] = np.where(np.abs(den) > 1e-9, 0.5 * (a - c) / den, 0.0)
+    self.pk_hist[i] = is_pk
+    self.fr_hist[i] = d
+    prev_pk = self.pk_hist[(self.t - 1) % HIST]
+    near_prev = prev_pk | np.roll(prev_pk, 1) | np.roll(prev_pk, -1)
+    prev_run = np.maximum(np.maximum(self.run, np.roll(self.run, 1)), np.roll(self.run, -1))
+    newrun = np.where(is_pk & near_prev, prev_run + 1, np.where(is_pk, 1, 0))
+    born = is_pk & (newrun == 1)
+    cont = is_pk & ~born
+    bf = np.maximum(np.maximum(self.birth_flux, np.roll(self.birth_flux, 1)),
+                    np.roll(self.birth_flux, -1))
+    self.birth_flux = np.where(born, flux, np.where(cont, bf, 0.0))
+    self.run = newrun
+    meanP = 10 * np.log10(np.mean(10 ** (P[lo:hi] / 10)) + 1e-12)
+    maxP = np.max(P[lo:hi])
+    cands = []
+    if len(k):
+        order = k[np.argsort(P[k])[::-1]][:5]
+        n_strong = int(np.sum(P[k] > meanP + 20))
+        for kk in order:
+            if P[kk] < meanP + 6:
+                continue
+            cands.append(self._features(kk, P, d[kk], meanP, maxP, flux, n_strong))
+    self.avg = 0.94 * self.avg + 0.06 * P if self.t else P.copy()
+    self.t += 1
+    return cands
+
+
+class _LegacyAnalyze(SideChain):
+    analyze = _analyze_v040
+
+
+def test_analyze_matches_legacy_candidates_and_features():
+    """Candidates and features stay within 1e-9 of the v0.4 analyze (#19)."""
+    for fs in (16000, 48000):
+        new, ref = SideChain(fs), _LegacyAnalyze(fs)
+        x = _signal(fs, 3.0, seed=fs)
+        n_cands = 0
+        for i in range(0, len(x), 192):
+            a, b = new.push(x[i:i + 192]), ref.push(x[i:i + 192])
+            assert len(a) == len(b)
+            for fa, fb in zip(a, b):
+                assert [c["k"] for c in fa] == [c["k"] for c in fb], (fs, i)
+                for ca, cb in zip(fa, fb):
+                    n_cands += 1
+                    assert abs(ca["f"] - cb["f"]) <= 1e-9
+                    np.testing.assert_allclose(ca["x"], cb["x"], rtol=0, atol=1e-9)
+        assert n_cands > 50

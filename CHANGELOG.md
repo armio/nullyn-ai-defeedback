@@ -4,6 +4,15 @@ All notable changes to the Nullyn AI package are documented here.
 Version numbers follow [pyproject.toml](pyproject.toml): patch bumps for
 fixes, minor bumps for features.
 
+## 0.4.4 — 2026-11-28
+
+Faster side-chain neighbour search (issue #19). No change in behaviour.
+
+- `SideChain.analyze` computed a 1-bin neighbour-or and neighbour-max with six `np.roll` calls on the 1,537-bin history arrays. It now uses padded slices into preallocated buffers, which is exactly `src | roll(src, 1) | roll(src, -1)` (and the same for `maximum`).
+- Interleaved micro-benchmark of `analyze` with `_features` stubbed (2 s of the equivalence-test signal, 125 frames, 8 pairs): at 48 kHz, 151.76–169.49 µs (median 153.53) → 106.91–113.02 µs (median 109.95), 1.40×; at 16 kHz, 122.99–139.55 µs (median 128.27) → 78.80–111.10 µs (median 84.12), 1.52×. In the stage profiler (with features), `sidechain.analyze` went from 0.526 to 0.454 ms/call (0.132 → 0.113 ms/block). End to end, 48 kHz closed-loop p95/p99 is within the box's noise: 1.400–1.692 / 1.589–2.144 ms → 1.516–1.650 / 1.779–2.084 ms, interleaved with 0.4.3. Peak transient allocation stayed at 414 KiB.
+- `scipy.fft.rfft` and `X.real**2 + X.imag**2` were measured and not adopted. `scipy.fft` official-failed (0 flips; howling-run LSD up to 0.76 dB, 1 run > 0.5 dB; non-howling max |ΔLSD| 4.85e-13). The power formula official-passed (max howling-run LSD 0.417 dB) but moved 7 howling runs by more than 1e-6 dB, so the spectrum stays `np.fft.rfft` and `np.abs(X)**2`.
+- A unit test pins candidates and features to the previous `analyze` within 1e-9. Quality gate on all 575 held-out steady scenarios (SIMULATED): 0 howl flips, 0 dB LSD change, identical output fingerprint.
+
 ## 0.4.3 — 2026-11-28
 
 Faster LTP pitch search at 48 kHz (issue #18). No intentional change in behaviour.
