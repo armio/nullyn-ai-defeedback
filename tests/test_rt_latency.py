@@ -97,3 +97,74 @@ def test_cmd_rt_opens_stream_with_engine_block_and_low_latency(monkeypatch, caps
     assert fake.kw["latency"] == "low"
     out = capsys.readouterr().out
     assert "engine FIFO delay: 0 samples" in out
+
+
+def _legacy_callback(engine, indata, outdata, frames, mic_ch, ref_ch, out_ch):
+    """The v0.4.1 callback body, used as the bit-exact reference."""
+    mic = indata[:, mic_ch - 1].astype(np.float64, copy=False)
+    ref = None if ref_ch is None else indata[:, ref_ch - 1].astype(np.float64, copy=False)
+    y = engine.process(mic, ref)
+    outdata[:] = 0
+    n = min(len(y), frames)
+    outdata[:n, out_ch - 1] = y[:n]
+
+
+def test_rt_callback_matches_legacy_astype_path():
+    from nullyn.rt import RtCallback
+    rng = np.random.default_rng(17)
+    fs, n, ch = 16000, 64, 2
+    engine_a = NullynEngine(fs=fs, mode="closedloop", soundcheck_s=0.0, fallback=False)
+    engine_b = NullynEngine(fs=fs, mode="closedloop", soundcheck_s=0.0, fallback=False)
+    cb = RtCallback(engine_b, n, mic_ch=1, ref_ch=2, out_ch=1)
+    for _ in range(20):
+        ind = rng.standard_normal((n, ch)).astype(np.float32)
+        old = np.ones((n, ch), dtype=np.float32)
+        new = np.ones((n, ch), dtype=np.float32)
+        _legacy_callback(engine_a, ind, old, n, 1, 2, 1)
+        cb(ind, new, n, None, None)
+        np.testing.assert_array_equal(new, old)
+    assert cb._tn == 20
+    assert cb.last_times().shape == (20,)
+
+
+class _DummyEngine:
+    def __init__(self, n):
+        self.out = np.zeros(n, dtype=np.float64)
+
+    def process(self, mic, ref=None):
+        # In-place, no new array: the output is a view of a preallocated buffer.
+        self.out[:] = mic
+        if ref is not None:
+            self.out += ref
+        return self.out
+
+
+def test_rt_callback_has_no_block_sized_allocations():
+    """After warmup, the callback path must not allocate a new I/O block (#17)."""
+    import tracemalloc
+    from nullyn.rt import RtCallback
+    n, ch = 192, 2
+    cb = RtCallback(_DummyEngine(n), n, mic_ch=1, ref_ch=2, out_ch=1, timing_ring=64)
+    ind = np.zeros((n, ch), dtype=np.float32)
+    outd = np.zeros((n, ch), dtype=np.float32)
+    for _ in range(8):
+        cb(ind, outd, n, None, None)
+    tracemalloc.start()
+    snap1 = tracemalloc.take_snapshot()
+    for _ in range(50):
+        cb(ind, outd, n, None, None)
+    snap2 = tracemalloc.take_snapshot()
+    tracemalloc.stop()
+    # A float64 block is 192 * 8 = 1536 bytes; a float32 column copy is 768.
+    # Views and counters are much smaller. The v0.4.1 path allocated at least
+    # one such block per callback (astype) plus list growth.
+    block = n * 8
+    big = [s for s in snap2.compare_to(snap1, "lineno") if s.size_diff >= block]
+    assert big == [], [(s.size_diff, s.traceback) for s in big[:5]]
+
+
+def test_rt_parser_has_optional_hygiene_flags():
+    args = build_parser().parse_args(["rt", "--ref-channel", "2"])
+    assert args.gc_freeze is False and args.priority is False
+    args = build_parser().parse_args(["rt", "--gc-freeze", "--priority"])
+    assert args.gc_freeze and args.priority
