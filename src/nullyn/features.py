@@ -56,6 +56,8 @@ class SideChain:
         fmax = FMAX if fmax is None else fmax
         self.win = np.hanning(self.nfft)
         self.buf = np.zeros(self.nfft)
+        self._ring = np.zeros(self.nfft)
+        self._w = 0
         self.nb = self.nfft // 2 + 1
         self.kmin = max(2, int(FMIN / self.fs * self.nfft))
         self.kmax = min(int(fmax / self.fs * self.nfft), self.nb - 12)
@@ -78,6 +80,8 @@ class SideChain:
 
     def reset(self):
         self.buf[:] = 0
+        self._ring[:] = 0
+        self._w = 0
         self.hist[:] = -120.0
         self.pk_hist[:] = False
         self.fr_hist[:] = 0
@@ -98,19 +102,53 @@ class SideChain:
         x = np.asarray(x, dtype=float).reshape(-1)
         if x.size == 0:
             return out
-        work = np.concatenate([self.buf, x])
-        n = len(x)
-        first = self.hop - self.pending
-        if first <= n:
-            for k in range(first, n + 1, self.hop):
-                self.buf = work[k:k + self.nfft].copy()
+        n = x.size
+        i = 0
+        # Circular window: write incoming samples into a ring of length nfft
+        # and assemble the FFT input only when a frame is due (issue #20).
+        while i < n:
+            until = self.hop - self.pending
+            if until <= 0:
+                until = self.hop
+            take = min(n - i, until)
+            self._write_ring(x[i:i + take])
+            self.pending += take
+            i += take
+            if self.pending >= self.hop:
+                self._assemble_window()
                 out.append(self.analyze())
-            last_k = first + ((n - first) // self.hop) * self.hop
-            self.pending = n - last_k
-        else:
-            self.pending += n
-        self.buf = work[-self.nfft:].copy()
+                self.pending -= self.hop
         return out
+
+    def _write_ring(self, src):
+        n = src.size
+        if n == 0:
+            return
+        cap = self.nfft
+        ring = self._ring
+        if n >= cap:
+            ring[:] = src[-cap:]
+            self._w = 0
+            return
+        w = self._w
+        end = w + n
+        if end <= cap:
+            ring[w:end] = src
+            self._w = 0 if end == cap else end
+        else:
+            k = cap - w
+            ring[w:] = src[:k]
+            ring[:n - k] = src[k:]
+            self._w = n - k
+
+    def _assemble_window(self):
+        """Copy the last nfft ring samples into self.buf, oldest first."""
+        w = self._w
+        if w == 0:
+            np.copyto(self.buf, self._ring)
+        else:
+            self.buf[:-w] = self._ring[w:]
+            self.buf[-w:] = self._ring[:w]
 
     def _neighbors_or(self, src):
         """src | roll(src, 1) | roll(src, -1), via a padded slice (issue #19)."""

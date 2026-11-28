@@ -74,16 +74,16 @@ class NotchSuppressor:
         x = np.asarray(x, dtype=float).reshape(-1)
         if x.size == 0:
             return x
-        outs = []
+        out = np.empty(x.size, dtype=float)
         i = 0
         while i < len(x):
             until_frame = self.sc.hop - self.sc.pending
             if until_frame <= 0:
                 until_frame = self.sc.hop
             n = min(len(x) - i, until_frame)
-            outs.append(self._consume(x[i:i + n]))
+            out[i:i + n] = self._consume(x[i:i + n])
             i += n
-        return np.concatenate(outs)
+        return out
 
     def _persistent(self, flagged_freqs, need):
         new = {}

@@ -4,6 +4,16 @@ All notable changes to the Nullyn AI package are documented here.
 Version numbers follow [pyproject.toml](pyproject.toml): patch bumps for
 fixes, minor bumps for features.
 
+## 0.4.5 — 2026-11-28
+
+Engine and side-chain buffers without per-call concatenation (issue #20). No change in behaviour.
+
+- When the callback is one AFC block and the FIFOs are empty, `NullynEngine.process` calls the canceller directly instead of concatenating input and output FIFOs. Otherwise leftover input is packed in preallocated B-sample buffers and leftover output is packed in a fixed buffer that grows only if a call needs more. `NotchSuppressor.process` writes hop chunks into a preallocated output array instead of `np.concatenate`.
+- `SideChain.push` writes into a circular window of length `nfft` and assembles the FFT input only when a frame is due, instead of concatenating `buf` and `x` and copying the 3,072-sample window on every call.
+- Isolated engine FIFO (dummy AFC, 8 interleaved pairs): at N = B = 192, 2.47–2.66 µs (median 2.55) → 0.45–0.51 µs (median 0.48), 5.32×; tracemalloc peak 7.1 KiB → 0.1 KiB. At N = 128 the ring path is not a speed-up (median 2.33 → 2.54 µs) but peak allocation fell 8.6 KiB → 1.4 KiB. `SideChain.push` of 192 samples at 48 kHz: wall time within noise (median 80.25 → 80.03 µs); tracemalloc peak 181.3 KiB → 131.6 KiB.
+- End to end, 48 kHz closed-loop p95/p99 is within the box's noise: 1.296–1.354 / 1.452–1.536 ms → 1.364–1.396 / 1.577–1.691 ms, interleaved with 0.4.4. The benchmark's transient peak stayed at 414 KiB (the canceller still dominates that tracer).
+- A unit test pins the new engine, side-chain and notch paths to the previous concatenate implementations within 1e-12, including mixed callback sizes. Quality gate on all 575 held-out steady scenarios (SIMULATED): 0 howl flips, 0 dB LSD change, identical output fingerprint.
+
 ## 0.4.4 — 2026-11-28
 
 Faster side-chain neighbour search (issue #19). No change in behaviour.
