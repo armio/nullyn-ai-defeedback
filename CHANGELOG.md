@@ -4,6 +4,14 @@ All notable changes to the Nullyn AI package are documented here.
 Version numbers follow [pyproject.toml](pyproject.toml): patch bumps for
 fixes, minor bumps for features.
 
+## 0.4.3 — 2026-11-28
+
+Faster LTP pitch search at 48 kHz (issue #18). No intentional change in behaviour.
+
+- The lag search used `np.correlate(seg, cur, "valid")` (768 × 841 at 48 kHz). It now uses `scipy.fft` with a precomputed `next_fast_len` size (2376) at 48 kHz, and keeps `np.correlate` at 16 kHz, where the FFT path was measured slower (0.32×).
+- Interleaved micro-benchmark of the search itself at 48 kHz (seed 18, 8 pairs): `np.correlate` 53.94–60.07 µs (median 56.74) → 43.00–59.96 µs (median 45.46), 1.25×, max abs difference 6.4e-14. End to end, 48 kHz closed-loop p95/p99 is within the box's noise: 1.504–1.543 / 1.768–1.976 ms → 1.571–1.604 / 1.865–1.974 ms, interleaved with 0.4.2. The combined `lpc+ltp` stage in the profiler was also within noise.
+- A unit test pins the 48 kHz path to `np.correlate` within 1e-12 and checks that the chosen lag matches; the 16 kHz path stays bit-exact. Quality gate on all 575 held-out steady scenarios (SIMULATED, 16 kHz, so the `np.correlate` path): 0 howl flips, 0 dB LSD change, identical output fingerprint.
+
 ## 0.4.2 — 2026-11-28
 
 Real-time callback hygiene (issue #17). No change in DSP behaviour.
