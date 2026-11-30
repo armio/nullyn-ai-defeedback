@@ -1,0 +1,11 @@
+6000 blocks, total process() time 4658.8 ms, mean 0.776 ms/block
+stage                                              calls  total ms      %  ms/call   max ms  ms/block
+afc.yhat (filter, P partitions)                    12000     441.7    9.5    0.037    1.924     0.074
+afc.adapt (PB-FDAF update)                         12000    1993.5   42.8    0.166    5.516     0.332
+afc.lpc+ltp (PEM prewhitening model)                1500     479.0   10.3    0.319    6.925     0.080
+afc.push_ref (ref FFT + prewhiten)                  6000     227.4    4.9    0.038    4.767     0.038
+sidechain.analyze (FFT + peaks + features)          1500     672.8   14.4    0.449    6.403     0.112
+  of which sidechain._features (per candidate)      6736     377.7    8.1    0.056    4.464     0.063
+detector.decide (MLP + persistence)                 1500      60.2    1.3    0.040    0.084     0.010
+notchbank.process (sosfilt, K biquads)              6000     154.3    3.3    0.026    0.136     0.026
+notchbank.tick                                      1500       6.6    0.1    0.004    0.038     0.001

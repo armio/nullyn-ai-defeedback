@@ -1,0 +1,9 @@
+Issue #25: 4 interleaved pairs at 48 kHz (seed 25, warm AFC). push_ref: 2000 calls; _update_lpc: 400 calls. main = 0.4.7 (736d0b1), wt25 = this branch.
+nullyn-ai-defeedback 48k: push_ref 19.14 us  lpc 152.26 us
+nullyn-perf-wt25 48k: push_ref 19.72 us  lpc 148.24 us
+nullyn-ai-defeedback 48k: push_ref 20.31 us  lpc 159.38 us
+nullyn-perf-wt25 48k: push_ref 20.39 us  lpc 160.29 us
+nullyn-ai-defeedback 48k: push_ref 20.63 us  lpc 159.83 us
+nullyn-perf-wt25 48k: push_ref 20.52 us  lpc 153.41 us
+nullyn-ai-defeedback 48k: push_ref 21.35 us  lpc 172.64 us
+nullyn-perf-wt25 48k: push_ref 20.41 us  lpc 153.17 us

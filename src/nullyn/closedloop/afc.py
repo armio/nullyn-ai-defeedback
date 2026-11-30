@@ -111,6 +111,12 @@ class ClosedLoopAFC:
         self._ltp_fft_n = _sfft.next_fast_len(seg_len + self.corr_len)
         self._ltp_use_fft = self.corr_len >= 512
         self.SMAX = lpc_order + self.lag_max + 16
+        # Per-instance constants (issue #25): the LPC lag window and the
+        # zero-padded 2B FFT inputs, instead of rebuilding them every call.
+        self._lag_win = np.exp(-0.5 * (0.01 * np.arange(lpc_order + 1)) ** 2)
+        self._pad_e = np.zeros(2 * self.B)    # [0]*B + residual
+        self._pad_x = np.empty(2 * self.B)    # previous block + new block
+        self._db_cache = {}
         self.out_fs = out_fs
         self.ref_fs = ref_fs
         # Tracking controls (v0.2). hang defaults to ~250 ms; copy after ~0.5 s.
@@ -200,6 +206,15 @@ class ClosedLoopAFC:
                       frac_fast=(self.n_fast_blocks / self.n_blocks) if self.n_blocks else 0.0))
         return d
 
+    def _db_ratio(self, name):
+        """10 ** (getattr(self, name) / 10), cached per value (issue #25)."""
+        db = getattr(self, name)
+        hit = self._db_cache.get(name)
+        if hit is None or hit[0] != db:
+            hit = (db, 10 ** (db / 10.0))
+            self._db_cache[name] = hit
+        return hit[1]
+
     def _fir(self, x, st):
         z = np.concatenate([st, x])
         n = len(self.Af) - 1
@@ -250,7 +265,9 @@ class ClosedLoopAFC:
             ew, fir_state = self._fir(e, fir_state)
         else:
             ew = e
-        E = np.fft.rfft(np.concatenate([np.zeros(B), ew]))
+        pad = self._pad_e
+        pad[B:] = ew
+        E = np.fft.rfft(pad)
         cXs, nrm = shared if shared is not None else self._adapt_shared()
         G = np.multiply(cXs, (E / nrm)[None, :], out=self._G)
         gt = np.fft.irfft(G, axis=1, n=2 * B)[:, :B]
@@ -266,7 +283,9 @@ class ClosedLoopAFC:
         B = self.B
         yhat = self._yhat(self.W)
         e = x - yhat
-        E = np.fft.rfft(np.concatenate([np.zeros(B), e]))
+        pad = self._pad_e
+        pad[B:] = e
+        E = np.fft.rfft(pad)
         nrm = np.sum(self.Xp0, axis=0)
         nrm = nrm + self.delta_rel * np.mean(nrm) + 1e-12
         gt = np.fft.irfft(np.conj(self.X) * (E / nrm)[None, :], axis=1, n=2 * B)[:, :B]
@@ -327,7 +346,7 @@ class ClosedLoopAFC:
             self.pe_avg = pe_slow
             self.px_avg = px
         erle_avg = 10.0 * np.log10((self.px_avg + 1e-16) / (self.pe_avg + 1e-16))
-        jump = pe_slow > self.pe_avg * (10 ** (self.erle_drop_db / 10.0))
+        jump = pe_slow > self.pe_avg * self._db_ratio("erle_drop_db")
         dropped = (erle_avg - erle_slow) >= self.erle_drop_db
         # A path change is a jump or ERLE drop from a *previously good*
         # slow model down to a poor one. Speech onsets can raise the residual
@@ -351,7 +370,7 @@ class ClosedLoopAFC:
         # the fast filter only if it is clearly quieter *and* the slow model
         # has lost its grip (or we are inside a detected path-change hang).
         if self.tracking:
-            fast_better = pe_fast * (10 ** (self.prefer_slow_db / 10.0)) < pe_slow
+            fast_better = pe_fast * self._db_ratio("prefer_slow_db") < pe_slow
             if fast_better and erle_slow < 6.0:
                 self.fast_wins += 1
             else:
@@ -437,7 +456,7 @@ class ClosedLoopAFC:
         n = len(w)
         rr = np.array([np.dot(w[:n - k], w[k:]) for k in range(self.ord + 1)])
         if rr[0] > 1e-12:
-            rr = rr * np.exp(-0.5 * (0.01 * np.arange(self.ord + 1)) ** 2)
+            rr = rr * self._lag_win
             rr[0] *= 1.0001
             try:
                 # SciPy's Levinson (solve_toeplitz), not the numba kernel:
@@ -484,13 +503,16 @@ class ClosedLoopAFC:
         if len(m) != B:
             raise ValueError(f"ClosedLoopAFC.push_ref expects a block of {B} samples, got {len(m)}")
         m = np.clip(m, -self.ref_fs, self.ref_fs)
-        self._hx, self.X = _ring_push(self._Xr, self._hx, self.P,
-                                      np.fft.rfft(np.concatenate([self.prev, m])))
+        px = self._pad_x
+        px[:B] = self.prev
+        px[B:] = m
+        self._hx, self.X = _ring_push(self._Xr, self._hx, self.P, np.fft.rfft(px))
         self.prev = m
         if self.pem:
             mw, self.mh_w = self._fir(m, self.mh_w)
-            self._hxw, self.Xw = _ring_push(self._Xwr, self._hxw, self.P,
-                                            np.fft.rfft(np.concatenate([self.prevw, mw])))
+            px[:B] = self.prevw
+            px[B:] = mw
+            self._hxw, self.Xw = _ring_push(self._Xwr, self._hxw, self.P, np.fft.rfft(px))
             self.prevw = mw
             src = self.Xw[0]
         else:

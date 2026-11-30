@@ -4,6 +4,14 @@ All notable changes to the Nullyn AI package are documented here.
 Version numbers follow [pyproject.toml](pyproject.toml): patch bumps for
 fixes, minor bumps for features.
 
+## 0.4.8 — 2026-11-29
+
+Per-instance constants instead of per-call rebuilds (issue #25). No change in behaviour.
+
+- `ClosedLoopAFC` computes the LPC lag window once in `__init__`, caches `10 ** (erle_drop_db / 10)` and `10 ** (prefer_slow_db / 10)` per value (recomputed if the attribute changes), and builds the zero-padded `[0…0, e]` and `[prev, m]` FFT inputs in preallocated 2B buffers instead of `np.concatenate`. `SideChain.analyze` writes the peak mask and fractional offsets straight into the history rows instead of allocating and copying them.
+- Measured gain is within the box's noise. Interleaved at 48 kHz (4 pairs): `push_ref` 19.14–21.35 → 19.72–20.52 µs, `_update_lpc` 152.26–172.64 → 148.24–160.29 µs. Stage profiler (single runs): `afc.lpc+ltp` 0.319 → 0.289 ms/call, `sidechain.analyze` 0.449 → 0.421 ms/call. End to end, 48 kHz closed-loop p95/p99 1.535–1.592 / 1.978–2.002 ms → 1.454–1.486 / 1.809–1.848 ms, interleaved with 0.4.7; allocation peak unchanged at 413.8 KiB.
+- Bit-exact: engine output over 1.5 s at 16 and 48 kHz (sound-check, tracking, notch fallback) is identical to 0.4.7 on the development box; a committed fingerprint pins it (atol 1e-9 for other machines). Quality gate on all 575 held-out steady scenarios (SIMULATED): 0 howl flips, 0 dB LSD change, identical output fingerprint.
+
 ## 0.4.7 — 2026-11-29
 
 Continuous integration with a latency regression check (issue #23). No change in the package.
