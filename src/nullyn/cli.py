@@ -10,6 +10,7 @@ import numpy as np
 
 from . import __version__
 from .engine import NullynEngine
+from .rt import RtCallback, apply_gc_freeze, apply_thread_priority_hint
 
 
 def _engine_from_args(args, fs):
@@ -208,25 +209,18 @@ def cmd_rt(args):
 
     in_channels = n_in_needed
     out_channels = max(out_ch, 2 if out_info["max_output_channels"] >= 2 else 1)
-    times = []
-    xruns = {"i": 0, "o": 0}
     t0 = time.perf_counter()
-    printed = {"n": 0}
-
-    def callback(indata, outdata, frames, time_info, status):
-        started = time.perf_counter()
-        if status:
-            if status.input_overflow or status.input_underflow:
-                xruns["i"] += 1
-            if status.output_overflow or status.output_underflow:
-                xruns["o"] += 1
-        mic = indata[:, mic_ch - 1].astype(np.float64, copy=False)
-        ref = None if ref_ch is None else indata[:, ref_ch - 1].astype(np.float64, copy=False)
-        y = engine.process(mic, ref)
-        outdata[:] = 0
-        n = min(len(y), frames)
-        outdata[:n, out_ch - 1] = y[:n]
-        times.append(time.perf_counter() - started)
+    callback = RtCallback(engine, blocksize, mic_ch, ref_ch, out_ch)
+    if getattr(args, "priority", False):
+        ok = apply_thread_priority_hint()
+        print("  thread-priority hint: "
+              + ("applied (nice -10)" if ok else "not applied (OS refused)"))
+    if getattr(args, "gc_freeze", False):
+        # Warm the engine so the first real callback is not a first-time alloc,
+        # then freeze the GC. Measured no gain on the shared box (issue #17).
+        z = np.zeros(blocksize, dtype=np.float64)
+        engine.process(z, z if use_ref else None)
+        apply_gc_freeze()
 
     device = (in_dev, out_dev)
     stream = sd.Stream(
@@ -271,20 +265,21 @@ def cmd_rt(args):
         try:
             while True:
                 time.sleep(1.0)
-                if times:
-                    arr = np.array(times[-200:]) * 1e3
+                arr = callback.last_times(200) * 1e3
+                if arr.size:
                     print(
                         f"  callback CPU: median {np.median(arr):.3f} ms, "
                         f"p95 {np.percentile(arr, 95):.3f} ms, "
                         f"max {arr.max():.3f} ms  / {buf_ms:.2f} ms budget; "
-                        f"xruns in/out {xruns['i']}/{xruns['o']}"
+                        f"xruns in/out {callback.xruns['i']}/{callback.xruns['o']}"
                     )
         except KeyboardInterrupt:
             print("\nstopped.")
-    if times:
-        arr = np.array(times) * 1e3
+    arr = callback.last_times() * 1e3
+    if arr.size:
         print(
-            f"measured callback processing time over {len(arr)} blocks, "
+            f"measured callback processing time over {arr.size} blocks "
+            f"(trailing window, cap {callback.times.size}), "
             f"{time.perf_counter()-t0:.1f} s: "
             f"median {np.median(arr):.3f} ms, mean {arr.mean():.3f} ms, "
             f"p95 {np.percentile(arr, 95):.3f} ms, max {arr.max():.3f} ms"
@@ -347,6 +342,12 @@ def build_parser():
     sp.add_argument("--samplerate", type=int, default=48000)
     sp.add_argument("--soundcheck", type=float, default=0.0,
                     help="seconds of closed-loop probe identification before passing audio")
+    sp.add_argument("--gc-freeze", action="store_true",
+                    help="freeze the Python GC after start-up (optional laptop hint; "
+                         "no gain was measured on the shared development box)")
+    sp.add_argument("--priority", action="store_true",
+                    help="best-effort niceness bump (nice -10); ignored if the OS refuses. "
+                         "Optional, not required for correct audio")
     sp.set_defaults(func=cmd_rt)
 
     # Alias so `nullyn --list-devices` is also easy to find via `nullyn rt --list-devices`.

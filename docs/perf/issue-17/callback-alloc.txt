@@ -1,0 +1,5 @@
+dummy-engine callback, 200 calls of 192 samples, seed 17
+legacy (v0.4.1 astype + list append): 7.29 us/call, tracemalloc peak 3500 bytes
+new (copyto + timing ring):           12.13 us/call, tracemalloc peak 308 bytes
+The wall-time difference is at the microsecond level and is not a
+claimed speed-up; the change is the drop in callback-wrapper allocations.

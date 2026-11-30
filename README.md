@@ -162,6 +162,9 @@ reported input and output latency if the driver provides it, and running
 callback CPU time (median / p95 / max). Those figures are not an
 analog-to-analog measurement. `--soundcheck 3` runs three seconds of
 closed-loop path identification (probe noise) before passing audio.
+Optional `--gc-freeze` and `--priority` are laptop hints (GC freeze after
+start-up, and a best-effort `nice -10`); they are not required, and GC
+freeze showed no gain on the shared development box.
 
 To log a room test for the Real-time results table, use
 `scripts/record_session.py` (see [Results](#results)).
