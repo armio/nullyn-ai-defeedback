@@ -4,6 +4,14 @@ All notable changes to the Nullyn AI package are documented here.
 Version numbers follow [pyproject.toml](pyproject.toml): patch bumps for
 fixes, minor bumps for features.
 
+## 0.4.6 — 2026-11-29
+
+Prewhitening FIR as a sparse cascade at long pitch lags (issue #22). No intended change in behaviour.
+
+- With the LTP on, `A_f = A ⊛ (1 − b·z^−T)` was applied as one dense convolution of up to 977 taps. When `T ≥ 500` samples, `_fir` now applies the 17-tap LPC FIR and then `r[n] − b·r[n−T]`. Shorter lags keep the dense path, because the cascade was measured slower there (0.75× at T = 120, 0.88× at T = 400 at 48 kHz; slower at every lag at 16 kHz, where lags stop at 320).
+- In-place `_fir` micro-benchmark at 48 kHz (8 interleaved pairs, seed 22): T = 500 10.37 → 8.42 µs (1.23×), T = 600 11.57 → 8.96 µs (1.29×), T = 800 14.21 → 9.90 µs (1.44×), T = 960 12.57 → 11.34 µs (1.11×); T ≤ 499 unchanged (0.99–1.00×, same code). Max difference 8.9e-16. Stage profiler, `afc.lpc+ltp` 0.384 → 0.326 ms/call and `push_ref` 0.038 → 0.037 ms (single runs, noisy). End to end, 48 kHz closed-loop p95/p99 is within the box's noise: 1.453–1.510 / 1.814–1.858 ms → 1.422–1.751 / 1.665–2.204 ms, interleaved with 0.4.5.
+- A unit test pins the cascade to the dense FIR within 1e-12 on output and filter weights over 1.5 s of periodic input at 48 kHz (cascade used) and 16 kHz (not used). Quality gate on all 575 held-out steady scenarios (SIMULATED, 16 kHz, so the dense path): 0 howl flips, 0 dB LSD change, identical output fingerprint.
+
 ## 0.4.5 — 2026-11-28
 
 Engine and side-chain buffers without per-call concatenation (issue #20). No change in behaviour.
