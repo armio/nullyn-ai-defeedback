@@ -181,16 +181,18 @@ class SideChain:
         self.flux_hist[i] = flux
         lo, hi = self.kmin, self.kmax
         seg = P[lo - 1:hi + 2]
-        is_pk = np.zeros(self.nb, dtype=bool)
+        # Write straight into this frame's history rows (issue #25) instead of
+        # allocating fresh arrays and copying them in.
+        is_pk = self.pk_hist[i]
+        is_pk[:] = False
         is_pk[lo:hi + 1] = (seg[1:-1] > seg[:-2]) & (seg[1:-1] >= seg[2:])
-        d = np.zeros(self.nb)
+        d = self.fr_hist[i]
+        d[:] = 0.0
         k = np.nonzero(is_pk)[0]
         if len(k):
             a, b, c = P[k - 1], P[k], P[k + 1]
             den = a - 2 * b + c
             d[k] = np.where(np.abs(den) > 1e-9, 0.5 * (a - c) / den, 0.0)
-        self.pk_hist[i] = is_pk
-        self.fr_hist[i] = d
         prev_pk = self.pk_hist[(self.t - 1) % HIST]
         near_prev = self._neighbors_or(prev_pk)
         prev_run = self._neighbors_max(self.run, self._pad_int, self._prev_run)
