@@ -4,6 +4,14 @@ All notable changes to the Nullyn AI package are documented here.
 Version numbers follow [pyproject.toml](pyproject.toml): patch bumps for
 fixes, minor bumps for features.
 
+## 0.4.9 — 2026-11-30
+
+README section on performance and complexity (issue #26). Documentation only.
+
+- New README section **Performance and complexity**: a final benchmark of 0.4.8 against v0.2.0, run alternately in the same session (30 Nov 2026, shared Linux box, seed 20261126). 48 kHz closed loop: median 0.686–0.728 → 0.554–0.565 ms, p95 2.659–2.839 → 1.415–1.436 ms, p99 3.078–3.213 → 1.679–1.854 ms, transient allocation 799.2 → 413.8 KiB. 16 kHz closed loop: p95 1.489–1.596 → 0.825–0.865 ms. Notch only at 48 kHz: median 0.076–0.079 → 0.027 ms.
+- Per-stage time and space table for the current code, with measured stage shares and persistent memory (3.89 MB at 48 kHz, 1.31 MB at 16 kHz). Also records which optimisations were not adopted because they failed the quality gate, and what is not measured (real-hardware PortAudio latency, ASIO/CoreAudio, analog round trip, laptop GC/priority flags, real rooms).
+- `docs/performance.md` status and progress log updated. Raw data in `docs/perf/issue-26/`.
+
 ## 0.4.8 — 2026-11-29
 
 Per-instance constants instead of per-call rebuilds (issue #25). No change in behaviour.

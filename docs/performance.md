@@ -1,6 +1,9 @@
 # Performance: real-time path, complexity and latency budget
 
-Status: **phase 1 baseline (v0.2.0)**. This page maps the per-block pipeline,
+Status: **performance track complete for now (0.4.9)**. The README section
+[Performance and complexity](../README.md#performance-and-complexity) has the
+final numbers (0.4.8 vs v0.2.0, same session). Sections 2–5 below describe
+the v0.2.0 baseline as written. This page maps the per-block pipeline,
 gives time and space complexity per stage, and records the measured baseline
 that the `performance` issues work against. Every number here is offline
 compute time on the machine named next to it. It is not analog-to-analog
@@ -107,8 +110,10 @@ about 2.7 MB in total, O(P·B + M·N_f).
 | Engine FIFO | O(N + B) allocs | O(N) no allocs, zero-copy when N = B | |
 | Worst-case block | LPC + side chain + AFC coincide | at most one heavy job per block | stagger schedule (gated) |
 
-The README gets a complexity section once these land and the numbers are
-re-measured.
+Outcome: the LPC, history, normaliser, side-chain feature and FIFO targets
+landed (#7, #10, #11, #9, #20). The partial gradient constraint (#21) and
+the staggered schedule (#12) failed the quality gate and were not adopted.
+The README section has the re-measured numbers.
 
 ## 5. Baseline measurement (v0.2.0)
 
@@ -213,3 +218,4 @@ python scripts/quality_gate.py --research ../nullyn --count 575 --out new.json -
 | 16 | #22 | Prewhitening FIR: LPC + 2-tap cascade when T ≥ 500 samples, dense otherwise | 1.422–1.751 / 1.665–2.204 vs 1.453–1.510 / 1.814–1.858 for #20 in the same session (within noise). `_fir` 1.23–1.44× at T = 500–800, unchanged below | 16 kHz path bit-exact, 0 flips; cascade within 9e-16 (`docs/perf/issue-22/`) |
 | 17 | #23 | CI: pytest + quick benchmark of base vs head on the same runner; fail on > 25% and ≥ 0.010 ms median regression | no DSP change | not needed (no DSP change) (`docs/perf/issue-23/`) |
 | 19 | #25 | Per-instance constants: LPC lag window, dB thresholds, preallocated 2B FFT padding, history rows written in place | 1.454–1.486 / 1.809–1.848 vs 1.535–1.592 / 1.978–2.002 for 0.4.7 in the same session (within noise; micro-benchmarks also within noise) | bit-exact, 0 flips (`docs/perf/issue-25/`) |
+| 20 | #26 | README: Performance and complexity, from a final same-session benchmark of 0.4.8 vs v0.2.0 | 48 kHz: 1.415–1.436 / 1.679–1.854 vs 2.659–2.839 / 3.078–3.213 for v0.2.0; 16 kHz p95 1.489–1.596 → 0.825–0.865 | docs only (`docs/perf/issue-26/`) |

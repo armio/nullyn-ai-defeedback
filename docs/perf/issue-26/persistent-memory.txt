@@ -1,0 +1,4 @@
+
+48000 Hz: engine NumPy arrays 3.89 MB (canceller incl. notch layer 3.88 MB, of which side chain 1.84 MB)
+16000 Hz: engine NumPy arrays 1.31 MB (canceller incl. notch layer 1.30 MB, of which side chain 0.61 MB)
+HAS_NUMBA True
