@@ -304,6 +304,80 @@ heard, `c` logs that it cleared, `m` adds a note, `q` quits.
 |---|---|---|---|---|---|---|---|---|---|---|
 | — | pending | — | — | — | — | — | — | — | — | Krish's room tests have not been run |
 
+## Performance and complexity
+
+Measured on 30 Nov 2026, 00:02–00:14 CST, on a shared Linux box (Intel Xeon,
+8 logical CPUs, Python 3.13.5, NumPy 2.5.5, SciPy 1.18.1, numba installed),
+with `scripts/bench_latency.py` (seed 20261126, 4 simulated closed-loop
+scenarios × 8 s per row). Nullyn 0.4.8 and v0.2.0 were run alternately in the
+same session, twice each; the ranges are those two runs. These are **offline
+compute times per block**, not analog-to-analog latency. The box runs other
+jobs, so treat differences under about 10% as noise and read median/p95/p99
+rather than max. Raw files: `docs/perf/issue-26/`.
+
+| Mode | Block (budget) | | Median | p95 | p99 | Blocks over budget (of 7,500) | Transient alloc peak |
+|---|---|---|---|---|---|---|---|
+| Closed loop 48 kHz | 192 (4 ms) | v0.2.0 | 0.686–0.728 ms | 2.659–2.839 ms | 3.078–3.213 ms | 9–14 | 799.2 KiB |
+| | | **0.4.8** | **0.554–0.565 ms** | **1.415–1.436 ms** | **1.679–1.854 ms** | 1–2 | 413.8 KiB |
+| Closed loop 16 kHz | 64 (4 ms) | v0.2.0 | 0.345–0.362 ms | 1.489–1.596 ms | 1.649–1.830 ms | 0–2 | 270.2 KiB |
+| | | **0.4.8** | **0.254–0.266 ms** | **0.825–0.865 ms** | **0.944–1.029 ms** | 1 | 140.8 KiB |
+| Notch only 48 kHz | 192 (4 ms) | v0.2.0 | 0.076–0.079 ms | 1.074–1.104 ms | 1.294–1.313 ms | 1 | 52.0 KiB |
+| | | **0.4.8** | **0.027 ms** | **0.531–0.532 ms** | **0.668–0.729 ms** | 0 | 4.3 KiB |
+
+**Added delay.** With a reference, `nullyn rt` now defaults the callback to
+the engine's 4 ms block, so the engine FIFO adds **0 samples**. With the old
+128-sample default at 48 kHz it added 128 samples (2.67 ms). The canceller
+and notch filters add no look-ahead.
+
+**Persistent memory** (NumPy arrays held by the engine after 400 blocks):
+3.89 MB at 48 kHz (1.84 MB of it side-chain history) and 1.31 MB at 16 kHz
+(0.61 MB side chain).
+
+### Time and space per stage
+
+Per 4 ms AFC block. Symbols: B = AFC block (192 at 48 kHz), P = 64
+partitions, K = B + 1 bins, F = 2 filters (slow + fast), p = 16 (LPC order),
+N_w = LPC window (3,072), L_c × L_r = LTP correlation (768 × 841), |A_f| =
+prewhitening FIR (≤ 977 taps), N_f = side-chain FFT (3,072, every 4th
+block), N_b = N_f/2 + 1, C ≤ 5 candidates, M = 64 history frames, K_n ≤ 24
+notches. Share = `scripts/profile_hotspots.py` at 48 kHz (the timers add
+overhead; read shares, not absolute values).
+
+| Stage | Time per call | Persistent space | Share @48k |
+|---|---|---|---|
+| Engine FIFO | O(1) when the callback is one block (no copy); else O(N) into preallocated buffers | O(B) | small |
+| `push_ref`: reference FFT, prewhitening, history write | O(B log B + B·\|A_f\|), or O(B·p) via the LPC + 2-tap cascade when the pitch lag is ≥ 500 samples; history write O(K) | 2·P·K complex + 2·P·K real (2P-row sliding windows) | 4.8% |
+| Filter output ×F | O(F·(P·K + B log B)) | W, W_fast: 2·P·K complex | 9.4% |
+| Update ×F: shared normaliser and conj(X) once, prewhitened error FFT, **gradient constraint (P IFFTs + P FFTs)** | O(P·K + F·(B·\|A_f\| + P·B log B)) | preallocated (P, K) scratch | 42.8% |
+| LPC + LTP (every 4th block) | O(N_w·p + p²) + LTP O(L_c·L_r) at 16 kHz, O((L_c + L_r) log(L_c + L_r)) by FFT at 48 kHz | O(N_w) | 10.3% |
+| Side chain (every 4th block): FFT, peaks, run tracking | O(N_f log N_f + N_b) | 2·M·N_b float + M·N_b bool | 14.4% |
+| … features per candidate (closed-form slopes, vectorised history) | O(C·M) | — | 8.1% |
+| TinyMLP 17-32-16-1 | O(C·1,072) multiply-adds | 1,121 parameters | 1.4% |
+| Notch cascade (numba DF2T with `[fast]`, else `sosfilt`) | O(B·K_n) | O(K_n) | 3.4% |
+
+Amortised per block: T ≈ F·P·B log B + (N_w·p + L_c·L_r)/4 + (N_f log N_f +
+C·M)/4 + B·K_n. The gradient constraint (F·P·B log B) is the largest
+remaining term. The three measured ways to shrink it each failed the audio
+quality gate, so they were not adopted: a partial (alternating) constraint
+(#21: 3.07× faster update, 207 more howling runs), float32 spectra (#16) and
+planned pyFFTW transforms (#15). The canceller keeps the full constraint in
+complex128 with `numpy.fft`. Staggering the LPC update (#12) and moving the
+side chain off the audio callback (#24, one hop of decision delay) also
+failed the gate. Every adopted change passed it with 0 howl flips (bit-exact
+except where `docs/performance.md` says otherwise).
+
+### Not measured
+
+- Real-hardware PortAudio latency with `--latency low` vs `high`
+- Windows ASIO and macOS CoreAudio drivers
+- Analog-to-analog round trip through an interface
+- `nullyn rt --gc-freeze` and `--priority` on a laptop (GC freeze showed no gain on the shared box)
+- Real-room results (see [Real-time](#real-time))
+
+Full analysis, per-issue data and the progress log:
+[`docs/performance.md`](docs/performance.md). Reproduce with
+`python scripts/bench_latency.py` and `python scripts/profile_hotspots.py --fs 48000`.
+
 ## Package layout
 
 ```

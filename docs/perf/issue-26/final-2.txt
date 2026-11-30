@@ -1,0 +1,7 @@
+# nullyn 0.4.8 + numba  python 3.13.5  numpy 2.5.5  scipy 1.18.1
+# Intel(R) Xeon(R) Processor (8 logical)  Linux 6.12.113+ x86_64  load (2.2958984375, 2.4306640625, 3.2314453125)
+# seed 20261126, 8.0 s x 4 scenarios x 1 repeat(s), gc on
+mode           fs    B  budget  median     p95     p99     max  jit_sd >budget allocKiB
+closedloop  48000  192   4.000   0.565   1.436   1.854   6.987   0.378       2    413.8
+closedloop  16000   64   4.000   0.266   0.865   1.029   5.020   0.250       1    140.8
+notch       48000  192   4.000   0.027   0.531   0.668   1.243   0.192       0      4.3
