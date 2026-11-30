@@ -1,0 +1,22 @@
+Issue #20 micro-benchmarks (interleaved). Dummy AFC isolates the engine FIFO.
+engine FIFO only (dummy AFC), N=192, 4000 calls, 8 interleaved pairs
+  legacy 2.47–2.66 us, median 2.55 us
+  new    0.45–0.51 us, median 0.48 us  (5.32x)
+engine FIFO only (dummy AFC), N=128, 4000 calls, 8 interleaved pairs
+  legacy 2.23–3.83 us, median 2.33 us
+  new    2.50–3.63 us, median 2.54 us  (0.92x)
+SideChain.push N=192 fs=48000, 4000 calls, 8 interleaved pairs
+  legacy 77.92–95.15 us, median 80.25 us
+  new    77.69–91.03 us, median 80.03 us  (1.00x)
+SideChain.push N=768 fs=48000, 4000 calls, 8 interleaved pairs
+  legacy 293.80–320.75 us, median 299.73 us
+  new    288.01–373.79 us, median 297.83 us  (1.01x)
+SideChain.push N=64 fs=16000, 4000 calls, 8 interleaved pairs
+  legacy 67.61–70.25 us, median 68.11 us
+  new    66.58–70.71 us, median 67.00 us  (1.02x)
+dummy-AFC tracemalloc peak, 400 calls after warmup, N=B=192 fast path:
+  legacy 7288 bytes (7.1 KiB)  new 120 bytes (0.1 KiB)
+dummy-AFC tracemalloc peak, 400 calls after warmup, N=128 FIFO path:
+  legacy 8824 bytes (8.6 KiB)  new 1384 bytes (1.4 KiB)
+SideChain.push 192, tracemalloc peak, 400 calls after warmup:
+  legacy 185649 bytes (181.3 KiB)  new 134729 bytes (131.6 KiB)

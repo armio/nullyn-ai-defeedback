@@ -139,10 +139,18 @@ class NullynEngine:
         self.notch.reset()
         if self.afc is not None:
             self.afc.reset()
-        self._in_m = np.zeros(0)
-        self._in_r = np.zeros(0)
+        B = self.block
+        # Leftover input is packed at the front of these B-sample buffers
+        # (issue #20). Leftover output is packed at the front of _out and
+        # grows only if a call produces more than the leftover can hold.
+        self._in_m = np.zeros(B)
+        self._in_r = np.zeros(B)
+        self._in_n = 0
+        self._blk_m = np.empty(B)
+        self._blk_r = np.empty(B)
         self._have_ref = False
-        self._out = np.zeros(0)
+        self._out = np.zeros(max(4 * B, 1024))
+        self._out_n = 0
 
     def stats(self):
         if self.afc is not None:
@@ -191,24 +199,91 @@ class NullynEngine:
         else:
             ref = np.zeros(n)
 
-        self._in_m = np.concatenate([self._in_m, mic])
-        self._in_r = np.concatenate([self._in_r, ref])
-        produced = []
         B = self.block
-        while len(self._in_m) >= B:
-            m = self._in_m[:B]
-            r = self._in_r[:B]
-            self._in_m = self._in_m[B:]
-            self._in_r = self._in_r[B:]
-            y = self.afc.process(m)
-            self.afc.push_ref(r)
-            produced.append(y)
-        if produced:
-            self._out = np.concatenate([self._out, *produced])
-        if len(self._out) < n:
-            out = np.concatenate([np.zeros(n - len(self._out)), self._out])
-            self._out = np.zeros(0)
+        # Zero-copy path when the callback is one AFC block and the FIFOs
+        # are empty (issue #20): the canceller does not mutate its inputs.
+        if n == B and self._in_n == 0 and self._out_n == 0:
+            y = self.afc.process(mic)
+            self.afc.push_ref(ref)
+            return y
+
+        produced_len = B * ((self._in_n + n) // B)
+        out = np.empty(n, dtype=float)
+        if self._out_n + produced_len < n:
+            n_zeros = n - self._out_n - produced_len
+            out[:n_zeros] = 0.0
+            if self._out_n:
+                out[n_zeros:n_zeros + self._out_n] = self._out[:self._out_n]
+            pos = n_zeros + self._out_n
+            self._out_n = 0
+            self._drain_afc(mic, ref, out, pos)
             return out
-        out = self._out[:n]
-        self._out = self._out[n:]
+
+        pos = 0
+        if self._out_n:
+            take = min(self._out_n, n)
+            out[:take] = self._out[:take]
+            if take < self._out_n:
+                rem = self._out_n - take
+                self._out[:rem] = self._out[take:self._out_n]
+                self._out_n = rem
+            else:
+                self._out_n = 0
+            pos = take
+        self._drain_afc(mic, ref, out, pos)
         return out
+
+    def _drain_afc(self, mic, ref, out, pos):
+        """Append mic/ref to leftover input, process full AFC blocks."""
+        B = self.block
+        i = 0
+        n = len(mic)
+        if self._in_n:
+            need = B - self._in_n
+            if n < need:
+                self._in_m[self._in_n:self._in_n + n] = mic
+                self._in_r[self._in_n:self._in_n + n] = ref
+                self._in_n += n
+                return
+            self._blk_m[:self._in_n] = self._in_m[:self._in_n]
+            self._blk_m[self._in_n:] = mic[:need]
+            self._blk_r[:self._in_n] = self._in_r[:self._in_n]
+            self._blk_r[self._in_n:] = ref[:need]
+            y = self.afc.process(self._blk_m)
+            self.afc.push_ref(self._blk_r)
+            pos = self._write_out(y, out, pos)
+            self._in_n = 0
+            i = need
+        while i + B <= n:
+            y = self.afc.process(mic[i:i + B])
+            self.afc.push_ref(ref[i:i + B])
+            pos = self._write_out(y, out, pos)
+            i += B
+        rem = n - i
+        if rem:
+            self._in_m[:rem] = mic[i:]
+            self._in_r[:rem] = ref[i:]
+            self._in_n = rem
+
+    def _write_out(self, y, out, pos):
+        room = len(out) - pos
+        n = len(y)
+        if room >= n:
+            out[pos:pos + n] = y
+            return pos + n
+        if room > 0:
+            out[pos:] = y[:room]
+            self._out_append(y[room:])
+            return len(out)
+        self._out_append(y)
+        return pos
+
+    def _out_append(self, y):
+        n = len(y)
+        need = self._out_n + n
+        if need > len(self._out):
+            new = np.empty(max(need, 2 * len(self._out)))
+            new[:self._out_n] = self._out[:self._out_n]
+            self._out = new
+        self._out[self._out_n:self._out_n + n] = y
+        self._out_n += n
