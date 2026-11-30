@@ -52,6 +52,13 @@ def _ring_push(buf, head, P, row):
     return head, buf[head:head + P]
 
 
+
+# Lag (samples) from which the LPC + 2-tap cascade beats the dense
+# prewhitening FIR. Measured on the shared box at B=192: dense/cascade
+# 0.88x at T=400, 1.22x at T=500, 1.45x at T=960; cascade was slower at
+# every lag for B=64 (16 kHz lags stop at 320). Issue #22.
+_CASCADE_MIN_LAG = 500
+
 class _NoBank:
     created = []
     n_created = 0
@@ -154,6 +161,7 @@ class ClosedLoopAFC:
         self.eh_w_fast = np.zeros(self.SMAX)
         self.mh_w = np.zeros(self.SMAX)
         self.Af = self.A.copy()
+        self._casc = None  # (A, T, b) when the sparse cascade is used (issue #22)
         self.kt = 0
         self.k = 0
         self.prng = np.random.default_rng(self.probe_seed)
@@ -195,7 +203,16 @@ class ClosedLoopAFC:
     def _fir(self, x, st):
         z = np.concatenate([st, x])
         n = len(self.Af) - 1
-        y = np.convolve(z[len(st) - n:], self.Af, "valid")
+        casc = self._casc
+        if casc is not None:
+            # A_f = A * (1 - b z^-T): apply the short LPC FIR, then the 2-tap
+            # pitch predictor (issue #22). Only used for long lags, where it
+            # was measured faster than the dense convolution.
+            A, T, b = casc
+            r = np.convolve(z[len(st) - n:], A, "valid")
+            y = r[T:] - b * r[:len(x)]
+        else:
+            y = np.convolve(z[len(st) - n:], self.Af, "valid")
         return y, z[-len(st):]
 
     def _yhat(self, W):
@@ -432,6 +449,7 @@ class ClosedLoopAFC:
             except Exception:
                 pass
             Af = self.A
+            casc = None
             if self.ltp:
                 res = np.convolve(self.eh, self.A, "valid")
                 cur = res[-self.corr_len:]
@@ -454,7 +472,10 @@ class ClosedLoopAFC:
                         lt[0] = 1.0
                         lt[T] = -min(bt, 1.0)
                         Af = np.convolve(self.A, lt)
+                        if T >= _CASCADE_MIN_LAG:
+                            casc = (self.A, T, -lt[T])
             self.Af = Af
+            self._casc = casc
 
     def push_ref(self, m):
         """Accept one AFC block of speaker-feed (reference) samples."""

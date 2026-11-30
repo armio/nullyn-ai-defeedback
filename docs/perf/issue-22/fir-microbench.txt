@@ -1,0 +1,11 @@
+Issue #22: ClosedLoopAFC._fir at 48 kHz (B=192, 16th-order LPC), 8 interleaved pairs of 3000 calls, seed 22.
+Dense = v0.4.5 np.convolve with A_f; new = _fir as shipped (cascade only when T >= 500).
+T=   0: dense median   3.25 us (3.18-3.38)  new   3.26 us (3.20-3.64)  1.00x  max diff 0.0e+00
+T= 120: dense median   4.58 us (4.48-5.61)  new   4.65 us (4.48-4.91)  0.99x  max diff 0.0e+00
+T= 300: dense median   7.76 us (7.17-9.46)  new   7.81 us (7.19-8.87)  0.99x  max diff 0.0e+00
+T= 400: dense median   8.49 us (8.30-8.99)  new   8.51 us (8.34-9.60)  1.00x  max diff 0.0e+00
+T= 499: dense median  10.07 us (9.77-10.33)  new  10.10 us (9.70-10.50)  1.00x  max diff 0.0e+00
+T= 500: dense median  10.37 us (10.01-10.61)  new   8.42 us (8.18-8.72)  1.23x  max diff 4.4e-16
+T= 600: dense median  11.57 us (11.35-12.88)  new   8.96 us (8.73-9.42)  1.29x  max diff 4.4e-16
+T= 800: dense median  14.21 us (13.93-15.76)  new   9.90 us (9.76-10.96)  1.44x  max diff 8.9e-16
+T= 960: dense median  12.57 us (12.26-13.49)  new  11.34 us (11.01-11.67)  1.11x  max diff 4.4e-16
