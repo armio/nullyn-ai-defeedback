@@ -107,3 +107,30 @@ def test_adapt_matches_v032_update():
     out, _ = afc._adapt(W, 0.02, e, st.copy(), afc._adapt_shared())
     assert out is W
     np.testing.assert_array_equal(out, ref)
+
+
+def test_ltp_fft_xcorr_matches_np_correlate_and_lag():
+    """48 kHz FFT path stays within 1e-12 of np.correlate and picks the same lag (#18)."""
+    afc = ClosedLoopAFC(fs=48000, fallback=False, P=4, soundcheck_s=0.0)
+    assert afc._ltp_use_fft
+    rng = np.random.default_rng(18)
+    lags = []
+    for _ in range(25):
+        seg = rng.standard_normal(afc.corr_len + afc.lag_max - afc.lag_min)
+        cur = rng.standard_normal(afc.corr_len)
+        ref = np.correlate(seg, cur, "valid")
+        got = afc._correlate_valid(seg, cur)
+        np.testing.assert_allclose(got, ref, rtol=0, atol=1e-12)
+        assert int(np.argmax(got)) == int(np.argmax(ref))
+        lags.append(int(np.argmax(ref)))
+    assert len(set(lags)) > 1  # not a degenerate constant-lag case
+
+
+def test_ltp_keeps_np_correlate_at_16k():
+    afc = ClosedLoopAFC(fs=16000, fallback=False, P=4, soundcheck_s=0.0)
+    assert afc._ltp_use_fft is False
+    rng = np.random.default_rng(18)
+    seg = rng.standard_normal(afc.corr_len + afc.lag_max - afc.lag_min)
+    cur = rng.standard_normal(afc.corr_len)
+    np.testing.assert_array_equal(afc._correlate_valid(seg, cur),
+                                  np.correlate(seg, cur, "valid"))

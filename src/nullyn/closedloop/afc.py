@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import numpy as np
 from nullyn._accel import levinson_scipy as levinson, warmup as _accel_warmup
+from scipy import fft as _sfft
 
 from ..constants import DEFAULT_BLOCK_MS, RESEARCH_FS
 from ..notch import NullynV0
@@ -97,6 +98,11 @@ class ClosedLoopAFC:
         self.lag_min = max(2, int(round(40 * scale)))
         self.lag_max = max(self.lag_min + 8, int(round(320 * scale)))
         self.corr_len = max(16, int(round(256 * scale)))
+        # FFT cross-correlation is faster at 48 kHz (corr_len=768); np.correlate
+        # is faster at 16 kHz (corr_len=256). See issue #18.
+        seg_len = self.corr_len + self.lag_max - self.lag_min
+        self._ltp_fft_n = _sfft.next_fast_len(seg_len + self.corr_len)
+        self._ltp_use_fft = self.corr_len >= 512
         self.SMAX = lpc_order + self.lag_max + 16
         self.out_fs = out_fs
         self.ref_fs = ref_fs
@@ -171,6 +177,10 @@ class ClosedLoopAFC:
             if self._need0 is not None:
                 self.inner.need = self._need0
         self.bank = self.inner.bank if self.inner is not None else _NoBank()
+        if self._ltp_use_fft:
+            self._ltp_cur_rev = np.empty(self.corr_len, dtype=np.float64)
+        else:
+            self._ltp_cur_rev = None
 
     def stats(self):
         d = self.inner.stats() if self.inner is not None else {}
@@ -393,6 +403,15 @@ class ClosedLoopAFC:
         out = self.inner.process(e) if self.inner is not None else e
         return np.clip(out, -self.out_fs, self.out_fs)
 
+    def _correlate_valid(self, seg, cur):
+        """``np.correlate(seg, cur, "valid")``, via FFT when that is faster."""
+        if not self._ltp_use_fft:
+            return np.correlate(seg, cur, "valid")
+        nf = self._ltp_fft_n
+        np.copyto(self._ltp_cur_rev, cur[::-1])
+        y = _sfft.irfft(_sfft.rfft(seg, nf) * _sfft.rfft(self._ltp_cur_rev, nf), nf)
+        return y[len(cur) - 1:len(seg)]
+
     def _update_lpc(self):
         w = self.eh * self.lpc_win
         # Only lags 0..ord are needed. np.correlate(w, w, "full") computed all
@@ -420,7 +439,7 @@ class ClosedLoopAFC:
                 right = self.lag_min
                 if len(res) > left:
                     seg = res[-left:-right]
-                    c = np.correlate(seg, cur, "valid")[::-1]
+                    c = self._correlate_valid(seg, cur)[::-1]
                     sq = np.concatenate([[0.0], np.cumsum(seg ** 2)])
                     den = (sq[self.corr_len:] - sq[:-self.corr_len])[::-1] + 1e-12
                     n = min(len(c), len(den))

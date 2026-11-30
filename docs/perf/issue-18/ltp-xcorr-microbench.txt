@@ -1,0 +1,5 @@
+48 kHz LTP search, seed 18, 8 interleaved pairs of 80 calls (warmup 10) of np.correlate vs ClosedLoopAFC._correlate_valid (scipy.fft rfft / next_fast_len 2376).
+np.correlate: 53.94–60.07 us, median 56.74 us
+fft path:     43.00–59.96 us, median 45.46 us  (1.25x)
+max abs diff vs np.correlate: 6.39e-14
+16 kHz keeps np.correlate (fft was 0.32x in a prior measurement).
