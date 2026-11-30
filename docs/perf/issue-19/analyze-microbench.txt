@@ -1,0 +1,8 @@
+Neighbor-or/max via padded slicing instead of six np.roll calls (issue #19).
+FFT stays numpy.fft; power stays np.abs(X)**2. scipy.fft and re^2+im^2 were measured and not adopted (see quality-gate notes).
+48000 Hz analyze without features, 125 frames, 8 interleaved pairs
+np.roll path: 151.76–169.49 us, median 153.53 us
+slicing path: 106.91–113.02 us, median 109.95 us  (1.40x)
+16000 Hz analyze without features, 125 frames, 8 interleaved pairs
+np.roll path: 122.99–139.55 us, median 128.27 us
+slicing path: 78.80–111.10 us, median 84.12 us  (1.52x)

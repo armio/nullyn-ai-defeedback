@@ -68,6 +68,13 @@ class SideChain:
         self.avg = np.full(self.nb, -120.0)
         self.t = 0
         self.pending = 0
+        # Scratch for neighbour-or / neighbour-max without np.roll (issue #19).
+        self._pad_bool = np.empty(self.nb + 2, dtype=bool)
+        self._pad_int = np.empty(self.nb + 2, dtype=self.run.dtype)
+        self._pad_f = np.empty(self.nb + 2, dtype=float)
+        self._near_prev = np.empty(self.nb, dtype=bool)
+        self._prev_run = np.empty(self.nb, dtype=self.run.dtype)
+        self._bf = np.empty(self.nb, dtype=float)
 
     def reset(self):
         self.buf[:] = 0
@@ -105,6 +112,27 @@ class SideChain:
         self.buf = work[-self.nfft:].copy()
         return out
 
+    def _neighbors_or(self, src):
+        """src | roll(src, 1) | roll(src, -1), via a padded slice (issue #19)."""
+        p = self._pad_bool
+        p[0] = src[-1]
+        p[1:-1] = src
+        p[-1] = src[0]
+        out = self._near_prev
+        np.logical_or(p[1:-1], p[:-2], out=out)
+        np.logical_or(out, p[2:], out=out)
+        return out
+
+    def _neighbors_max(self, src, pad, out):
+        """max(src, roll(src, 1), roll(src, -1)), via a padded slice."""
+        p = pad
+        p[0] = src[-1]
+        p[1:-1] = src
+        p[-1] = src[0]
+        np.maximum(p[1:-1], p[:-2], out=out)
+        np.maximum(out, p[2:], out=out)
+        return out
+
     def analyze(self):
         X = np.fft.rfft(self.buf * self.win)
         P = 10 * np.log10(np.abs(X) ** 2 + 1e-12)
@@ -126,13 +154,12 @@ class SideChain:
         self.pk_hist[i] = is_pk
         self.fr_hist[i] = d
         prev_pk = self.pk_hist[(self.t - 1) % HIST]
-        near_prev = prev_pk | np.roll(prev_pk, 1) | np.roll(prev_pk, -1)
-        prev_run = np.maximum(np.maximum(self.run, np.roll(self.run, 1)), np.roll(self.run, -1))
+        near_prev = self._neighbors_or(prev_pk)
+        prev_run = self._neighbors_max(self.run, self._pad_int, self._prev_run)
         newrun = np.where(is_pk & near_prev, prev_run + 1, np.where(is_pk, 1, 0))
         born = is_pk & (newrun == 1)
         cont = is_pk & ~born
-        bf = np.maximum(np.maximum(self.birth_flux, np.roll(self.birth_flux, 1)),
-                        np.roll(self.birth_flux, -1))
+        bf = self._neighbors_max(self.birth_flux, self._pad_f, self._bf)
         self.birth_flux = np.where(born, flux, np.where(cont, bf, 0.0))
         self.run = newrun
         meanP = 10 * np.log10(np.mean(10 ** (P[lo:hi] / 10)) + 1e-12)

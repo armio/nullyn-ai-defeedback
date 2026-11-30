@@ -1,0 +1,15 @@
+Issue #19 also tried scipy.fft.rfft and P = 10*log10(re^2+im^2+1e-12).
+Neither was adopted. Official compare is against the v0.2.0 baseline.
+
+scipy.fft (plus slicing and the power formula):
+  0 howl flips, official pass false
+  non-howling (1691): max |dLSD| 4.85e-13, max |d u_head| 2.69e-14
+  howling (1184): max |dLSD| 0.762 dB (walking idx 260 gain 4), 1 run > 0.5 dB
+
+numpy.fft + slicing + the power formula:
+  0 howl flips, official pass true (max 0.417 dB < 0.5)
+  non-howling: max |dLSD| 4.85e-13
+  howling: max |dLSD| 0.417 dB, 7 runs > 1e-6, 19 runs > 1e-9
+
+Adopted path (slicing only, numpy.fft, abs(X)**2): official bit-exact
+  (0 flips, 0 dB LSD, identical u_head / u_rms).
