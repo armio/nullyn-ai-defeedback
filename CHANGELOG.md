@@ -4,6 +4,13 @@ All notable changes to the Nullyn AI package are documented here.
 Version numbers follow [pyproject.toml](pyproject.toml): patch bumps for
 fixes, minor bumps for features.
 
+## 0.4.7 — 2026-11-29
+
+Continuous integration with a latency regression check (issue #23). No change in the package.
+
+- New GitHub Actions workflow `.github/workflows/ci.yml` on every pull request and on pushes to main: `pytest` (Python 3.12, without numba), and on pull requests `bench_latency.py --quick` for the base branch and the head on the same runner. The JSON results are uploaded as the `bench-latency` artifact.
+- New `scripts/compare_bench.py`: fails a configuration only if its median is more than 25% above the base **and** at least 0.010 ms slower; p95/p99 are reported, not enforced. Tests in `tests/test_compare_bench.py`. The audio quality gate stays local (it needs the private research workspace).
+
 ## 0.4.6 — 2026-11-29
 
 Prewhitening FIR as a sparse cascade at long pitch lags (issue #22). No intended change in behaviour.
