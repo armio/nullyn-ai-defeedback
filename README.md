@@ -166,8 +166,21 @@ Optional `--gc-freeze` and `--priority` are laptop hints (GC freeze after
 start-up, and a best-effort `nice -10`); they are not required, and GC
 freeze showed no gain on the shared development box.
 
-To log a room test for the Real-time results table, use
-`scripts/record_session.py` (see [Results](#results)).
+To log a room test, use `scripts/record_session.py`. It writes callback
+latency, gain-before-feedback steps and howl events to CSV. After a session,
+file a [Room test](.github/ISSUE_TEMPLATE/room_test.md) issue (or hand Krish
+the CSV); do not estimate the numbers.
+
+```bash
+nullyn rt --list-devices
+python scripts/record_session.py -o session_log.csv \
+  --input-device "Scarlett" --output-device "Scarlett" \
+  --mic-channel 1 --ref-channel 2 \
+  --samplerate 48000
+```
+
+During the session: `g 3` logs a +3 dB gain step, `h` logs that a howl was
+heard, `c` logs that it cleared, `m` adds a note, `q` quits.
 
 ## Hardware to try it
 
@@ -280,30 +293,6 @@ earlier 0.1.0 closed loop are in `paper/nullyn-algorithm.pdf` (and
 
 This repository does not include simulator sweep dumps.
 
-### Real-time
-
-Pending: Krish's room tests. No real-room numbers are reported here.
-
-Use `scripts/record_session.py` to log callback latency, gain-before-feedback
-steps and howl events to CSV. After a session, file a [Room test](.github/ISSUE_TEMPLATE/room_test.md)
-issue (or hand Krish the CSV) and fill the table below from the log — do
-not estimate the numbers.
-
-```bash
-nullyn rt --list-devices
-python scripts/record_session.py -o session_log.csv \
-  --input-device "Scarlett" --output-device "Scarlett" \
-  --mic-channel 1 --ref-channel 2 \
-  --samplerate 48000
-```
-
-During the session: `g 3` logs a +3 dB gain step, `h` logs that a howl was
-heard, `c` logs that it cleared, `m` adds a note, `q` quits.
-
-| Date (CT) | Venue type | Laptop / OS | Interface | Mode | Sample rate / block | Callback median / p95 / max (ms) | Reported RT (ms) | GBF steps (dB) | Howl events | Notes |
-|---|---|---|---|---|---|---|---|---|---|---|
-| — | pending | — | — | — | — | — | — | — | — | Krish's room tests have not been run |
-
 ## Performance and complexity
 
 Measured on 30 Nov 2026, 00:02–00:14 CST, on a shared Linux box (Intel Xeon,
@@ -372,7 +361,7 @@ except where `docs/performance.md` says otherwise).
 - Windows ASIO and macOS CoreAudio drivers
 - Analog-to-analog round trip through an interface
 - `nullyn rt --gc-freeze` and `--priority` on a laptop (GC freeze showed no gain on the shared box)
-- Real-room results (see [Real-time](#real-time))
+- Real-room results (no room tests have been run yet)
 
 Full analysis, per-issue data and the progress log:
 [`docs/performance.md`](docs/performance.md). Reproduce with

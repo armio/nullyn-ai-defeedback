@@ -1,6 +1,6 @@
 ---
 name: Room test
-about: File a real-venue session log for the Real-time results table
+about: File a real-venue session log from scripts/record_session.py
 title: "[room-test] "
 labels: room-test
 ---
