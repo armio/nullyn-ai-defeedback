@@ -120,6 +120,10 @@ out = engine.process(mic)                          # notch only
 sf.write("out.wav", out, fs)
 ```
 
+NaN and infinite input samples (a driver glitch, a bad file) are replaced with
+silence before processing and counted in `engine.stats()["nonfinite_samples"]`,
+so one bad sample cannot corrupt the canceller for the rest of the session.
+
 ## v1 laptop setup
 
 The v1 prototype runs the same algorithm in real time on a laptop. Conversion

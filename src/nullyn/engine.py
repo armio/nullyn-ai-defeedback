@@ -21,6 +21,23 @@ def _mono(x, name):
     return x
 
 
+def _finite_or_zero(x):
+    """``(x, n_bad)``: ``x`` itself when every sample is finite, else a copy with
+    NaN / +-Inf replaced by 0.0 (issue #69).
+
+    One non-finite sample would otherwise poison the canceller state (FFT
+    history and filter update) and every later block would be NaN. The
+    finite-input path costs one ``isfinite().all()`` (~0.7 us for 192 samples)
+    and returns ``x`` untouched, so its output is bit-identical to before.
+    """
+    ok = np.isfinite(x)
+    if ok.all():
+        return x, 0
+    x = x.copy()
+    x[~ok] = 0.0
+    return x, int(ok.size - np.count_nonzero(ok))
+
+
 def fifo_delay_samples(n, block):
     """Samples of delay the closed-loop FIFO adds for callback blocks of ``n``.
 
@@ -151,14 +168,16 @@ class NullynEngine:
         self._have_ref = False
         self._out = np.zeros(max(4 * B, 1024))
         self._out_n = 0
+        self._nonfinite = 0
 
     def stats(self):
         if self.afc is not None:
             d = dict(self.afc.stats())
             d["mode"] = "closedloop" if self._have_ref or self.mode == "closedloop" else "notch"
-            return d
-        d = dict(self.notch.stats())
-        d["mode"] = "notch"
+        else:
+            d = dict(self.notch.stats())
+            d["mode"] = "notch"
+        d["nonfinite_samples"] = self._nonfinite
         return d
 
     def process(self, mic_block, ref_block=None):
@@ -178,7 +197,8 @@ class NullynEngine:
         ndarray, shape (n,)
             Processed samples, the same length as ``mic_block``.
         """
-        mic = _mono(mic_block, "mic_block")
+        mic, bad = _finite_or_zero(_mono(mic_block, "mic_block"))
+        self._nonfinite += bad
         n = len(mic)
         use_afc = self.afc is not None and (
             self.mode == "closedloop" or (self.mode == "auto" and ref_block is not None) or self._have_ref
@@ -190,7 +210,8 @@ class NullynEngine:
             return self.notch.process(mic)
 
         if ref_block is not None:
-            ref = _mono(ref_block, "ref_block")
+            ref, bad = _finite_or_zero(_mono(ref_block, "ref_block"))
+            self._nonfinite += bad
             if len(ref) != n:
                 raise ValueError(
                     f"ref_block length ({len(ref)}) must match mic_block length ({n})"

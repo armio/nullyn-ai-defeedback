@@ -4,6 +4,15 @@ All notable changes to the Nullyn AI package are documented here.
 Version numbers follow [pyproject.toml](pyproject.toml): patch bumps for
 fixes, minor bumps for features.
 
+## 0.4.11 — 2026-12-08
+
+Engine ignores NaN and infinite input samples instead of being poisoned by them (issue #69). Output for finite input is unchanged.
+
+- Before: one NaN in a mic block, or one Inf in a reference block, left every later block NaN in `closedloop` and `auto` modes (300 of 300 following blocks in a 48 kHz, 400-block repro); `notch` mode emitted one bad block and recovered.
+- Now `NullynEngine.process` replaces non-finite mic/ref samples with 0.0 on a copy (the caller's array is never changed) and counts them in `stats()["nonfinite_samples"]` (cleared by `reset()`). Output stays finite in all three modes.
+- Cost with finite input: one `isfinite().all()` per input array, 0.71–0.73 µs at 64 or 192 samples. Paired in-process A/B on the closed-loop engine (seed 20261126): no measurable change in median, p95 or p99 (differences within run-to-run noise). The finite path returns the input untouched, so output is bit-identical.
+- New `tests/test_nonfinite_input.py` (9 cases). README streaming-API example notes the behaviour. CONTRIBUTING.md no longer points at the removed README Real-time table (stale since #48). `ClosedLoopAFC.process` called directly is not guarded; the engine is the supported entry point.
+
 ## 0.4.10 — 2026-11-30
 
 Remove the pending real-room test log table from the README (issue #47). Documentation only.
