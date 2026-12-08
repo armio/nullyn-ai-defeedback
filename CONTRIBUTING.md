@@ -54,7 +54,7 @@ Good first contributions:
 
 - tests, documentation, and clarity in the notch / detector path
 - laptop I/O robustness (`nullyn rt`, `scripts/record_session.py`)
-- reproducible room-test logs (see the Real-time table in the README)
+- reproducible room-test logs (see the Room test issue template and `scripts/record_session.py`)
 
 Please open an issue first for algorithm changes, especially anything in
 `src/nullyn/closedloop/`.
