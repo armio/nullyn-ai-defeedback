@@ -4,6 +4,13 @@ All notable changes to the Nullyn AI package are documented here.
 Version numbers follow [pyproject.toml](pyproject.toml): patch bumps for
 fixes, minor bumps for features.
 
+## 0.4.10 — 2026-11-30
+
+Remove the pending real-room test log table from the README (issue #47). Documentation only.
+
+- Removed the README subsection **Results → Real-time**: its heading, the "Pending: Krish's room tests" line, the instruction to fill the table, and the placeholder table (Date (CT) … Notes, with one "pending" row). **Performance and complexity** stays.
+- The `scripts/record_session.py` how-to (command and session keys) now lives in **v1 laptop setup**. The links that pointed at the removed section were updated: the `#real-time` link in Performance and complexity, the "Real-time results table" sentence, and the Room test issue template's description.
+
 ## 0.4.9 — 2026-11-30
 
 README section on performance and complexity (issue #26). Documentation only.
