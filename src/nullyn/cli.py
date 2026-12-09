@@ -164,10 +164,19 @@ def parse_latency(value):
     return x
 
 
+def validate_channels(mic_ch, ref_ch, out_ch):
+    """Reject channel numbers below 1 (they are 1-based; issue #71)."""
+    for flag, ch in (("--mic-channel", mic_ch), ("--ref-channel", ref_ch),
+                     ("--output-channel", out_ch)):
+        if ch is not None and int(ch) < 1:
+            raise SystemExit(f"{flag} is 1-based and must be at least 1 (got {ch})")
+
+
 def cmd_rt(args):
     sd = _require_sounddevice()
     if args.list_devices:
         return cmd_list_devices()
+    validate_channels(args.mic_channel, args.ref_channel, args.output_channel)
 
     in_dev = _resolve_device(sd, args.input_device, "input")
     out_dev = _resolve_device(sd, args.output_device, "output")
