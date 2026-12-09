@@ -1,0 +1,20 @@
+[workspace]
+members = ["nullyn-dsp", "nullyn-ffi"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77"
+license = "MIT"
+authors = ["Krish Moodbidri / Nullyn AI"]
+repository = "https://github.com/krish-mm/nullyn-ai-defeedback"
+
+[profile.release]
+# Keep symbols for profiling; the cost is binary size only.
+debug = 1
+
+# DSP is ~100x slower unoptimised; tests and dev builds keep debug assertions
+# and overflow checks but are optimised.
+[profile.dev]
+opt-level = 2

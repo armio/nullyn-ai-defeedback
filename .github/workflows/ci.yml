@@ -26,6 +26,41 @@ jobs:
       - name: pytest
         run: python -m pytest
 
+  rust:
+    # The Rust port in rust/: its own tests (including an allocation check of
+    # the audio path), then tests/test_rust_port.py against this package.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Toolchains (stable + the declared minimum, 1.77)
+        run: |
+          rustup toolchain install stable --profile minimal -c rustfmt,clippy
+          rustup toolchain install 1.77 --profile minimal
+      - name: rustfmt
+        run: cargo +stable fmt --all -- --check
+      - name: clippy
+        run: cargo +stable clippy --workspace --all-targets -- -D warnings
+      - name: Builds with Rust 1.77
+        run: cargo +1.77 check --workspace --all-targets
+      - name: cargo test
+        run: cargo +stable test --workspace
+      - name: Build the C ABI library
+        run: cargo +stable build --release -p nullyn-ffi
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y libsndfile1
+      - name: Install the Python package
+        working-directory: .
+        run: python -m pip install -e ".[dev]"
+      - name: Rust vs Python
+        working-directory: .
+        run: python -m pytest tests/test_rust_port.py
+
   bench:
     # Benchmarks the PR head and its base on the same runner, so the
     # comparison does not depend on which machine GitHub assigns.

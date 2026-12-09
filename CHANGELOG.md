@@ -4,6 +4,16 @@ All notable changes to the Nullyn AI package are documented here.
 Version numbers follow [pyproject.toml](pyproject.toml): patch bumps for
 fixes, minor bumps for features.
 
+## Unreleased
+
+Rust port of the DSP (`rust/`), the real-time core for native plugins. The Python package is unchanged.
+
+- `rust/nullyn-dsp`: notch bank, side chain, TinyMLP v0 / v0.1 and classic detectors, the closed-loop canceller (tracking, pitch predictor, sound check) and the streaming engine with its FIFO and non-finite guard. `rust/nullyn-ffi`: a C ABI over it.
+- Agreement with Python (`tests/test_rust_port.py`, 27 cases, skipped unless the library is built): notch-layer output identical; canceller output within 5e-13 relative after 12 s of closed-loop feedback with a path change, with identical notch, path-change and fast-filter counts. Sound-check probe noise uses a different generator; the identification result is checked instead.
+- `Engine::process` never allocates (checked under a counting allocator for every mode, detector, 16 / 44.1 / 48 kHz and callback sizes 1–4096).
+- Speed (`scripts/bench_latency.py --engine rust`, new option): 48 kHz closed loop median 0.78 → 0.28 ms, p99 2.29 → 0.52 ms per 4 ms block, on the same machine.
+- CI: a `rust` job runs rustfmt, clippy, a Rust 1.77 build, `cargo test` and the comparison tests. `rust/tools/export_weights.py --check` keeps the Rust copy of the weights in sync.
+
 ## 0.4.12 — 2026-12-09
 
 Real-time callback robustness and input validation (issue #71). Engine DSP is unchanged; audio output is bit-identical.

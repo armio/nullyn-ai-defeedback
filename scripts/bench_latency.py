@@ -89,10 +89,23 @@ SCENARIOS = {
 }
 
 
+ENGINE = NullynEngine
+
+
+def _use_rust_engine():
+    """Time the Rust port (``rust/``, through ctypes) instead of the Python engine."""
+    global ENGINE
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
+    import _nullyn_rs
+    if _nullyn_rs.load() is None:
+        raise SystemExit("Rust library not built: cd rust && cargo build --release -p nullyn-ffi")
+    ENGINE = _nullyn_rs.RustEngine
+
+
 def run_scenario(fs, mode, detector, name, seconds, warmup_s=0.5, track_alloc=False, callback_block=None):
     walking, gain_db, delay_ms, rt60 = SCENARIOS[name]
     rng = np.random.default_rng(SEED + sum(map(ord, name)))      # stable across processes
-    eng = NullynEngine(fs=fs, mode=mode, detector=detector, soundcheck_s=0.0)
+    eng = ENGINE(fs=fs, mode=mode, detector=detector, soundcheck_s=0.0)
     B = eng.block if mode != "notch" else max(8, int(round(4e-3 * fs)))
     if callback_block:
         B = int(callback_block)  # callback size; the engine FIFO re-blocks internally
@@ -177,15 +190,20 @@ def main(argv=None):
     ap.add_argument("--callback-block", type=int, default=None,
                     help="callback size passed to process() (default: the engine block)")
     ap.add_argument("--label", default=None)
+    ap.add_argument("--engine", choices=["python", "rust"], default="python",
+                    help="engine to time; rust needs the library from rust/ (default python)")
     ap.add_argument("--gc", choices=["on", "off", "freeze"], default="on",
                     help="garbage collector during the timed pass (default on, as in v0.2.0)")
     a = ap.parse_args(argv)
     secs = 2.0 if a.quick else a.seconds
+    if a.engine == "rust":
+        _use_rust_engine()
     cfgs = CONFIGS
     if a.config:
         fs_s, mode = a.config.split(":")
         cfgs = [c for c in CONFIGS if c[0] == int(fs_s) and c[1] == mode]
-    meta = dict(label=a.label or f"nullyn {nullyn.__version__}", version=nullyn.__version__,
+    default_label = f"nullyn {nullyn.__version__}" + (" (rust port)" if a.engine == "rust" else "")
+    meta = dict(label=a.label or default_label, version=nullyn.__version__,
                 python=sys.version.split()[0], numpy=np.__version__,
                 platform=f"{platform.system()} {platform.release()} {platform.machine()}",
                 cpu=_cpu(), seed=SEED, seconds=secs, repeats=a.repeats,
@@ -197,6 +215,7 @@ def main(argv=None):
     except ImportError:
         pass
     meta["gc"] = a.gc
+    meta["engine"] = a.engine
     meta["callback_block"] = a.callback_block
     if a.gc == "freeze":
         gc.collect()
