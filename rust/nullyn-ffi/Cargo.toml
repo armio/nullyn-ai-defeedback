@@ -1,0 +1,15 @@
+[package]
+name = "nullyn-ffi"
+description = "C ABI for the Nullyn AI DSP core (used by the Python comparison tests and future plugin shells)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+nullyn-dsp = { path = "../nullyn-dsp" }

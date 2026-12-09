@@ -387,6 +387,7 @@ scripts/profile_hotspots.py  per-stage timers and cProfile
 scripts/quality_gate.py      held-out howl/LSD check for performance PRs (needs the research workspace)
 docs/performance.md          per-block pipeline, time/space complexity, latency baseline
 paper/                   algorithm note (Markdown + PDF)
+rust/                    Rust port of the DSP for native plugins (see rust/README.md)
 ```
 
 Tests: `pytest`. The packaged weights are the small trained models already

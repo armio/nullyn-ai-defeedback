@@ -1,0 +1,12 @@
+[package]
+name = "nullyn-dsp"
+description = "Nullyn AI acoustic feedback suppression: real-time DSP core (Rust port of the Python package)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+realfft = "3.5"

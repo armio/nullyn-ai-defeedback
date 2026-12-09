@@ -12,3 +12,6 @@
 __pycache__/
 htmlcov/
 session_log.csv
+
+# Rust build output
+rust/target/
