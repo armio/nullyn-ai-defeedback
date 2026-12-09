@@ -28,6 +28,13 @@ class RtCallback:
                  timing_ring=TIMING_RING):
         self.engine = engine
         self.blocksize = int(blocksize)
+        if self.blocksize < 1:
+            raise ValueError(f"blocksize must be >= 1, got {blocksize!r}")
+        # Channels are 1-based. 0 or a negative number would otherwise become
+        # a negative index and silently pick the last channel (issue #71).
+        for label, ch in (("mic_ch", mic_ch), ("ref_ch", ref_ch), ("out_ch", out_ch)):
+            if ch is not None and int(ch) < 1:
+                raise ValueError(f"{label} is 1-based and must be >= 1, got {ch!r}")
         self.mic_i = int(mic_ch) - 1
         self.ref_i = None if ref_ch is None else int(ref_ch) - 1
         self.out_i = int(out_ch) - 1
@@ -47,7 +54,9 @@ class RtCallback:
                 self.xruns["o"] += 1
         # copyto from a strided float32 column into a preallocated float64
         # buffer (astype(..., copy=False) still copies on a dtype change).
-        if frames == self.blocksize:
+        # Compare with the buffer length, not blocksize: the buffers may have
+        # grown after an oversize block (#71).
+        if frames == self.mic.shape[0]:
             np.copyto(self.mic, indata[:, self.mic_i])
             mic = self.mic
             ref = None
@@ -56,6 +65,12 @@ class RtCallback:
                 ref = self.ref
         else:
             n = frames
+            if n > self.mic.shape[0]:
+                # PortAudio delivered more frames than the stream blocksize
+                # (variable-size host APIs). Grow once instead of raising in
+                # the audio callback, which would abort the stream (#71).
+                self.mic = np.empty(n, dtype=np.float64)
+                self.ref = np.empty(n, dtype=np.float64)
             np.copyto(self.mic[:n], indata[:n, self.mic_i])
             mic = self.mic[:n]
             ref = None

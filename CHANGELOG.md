@@ -4,6 +4,14 @@ All notable changes to the Nullyn AI package are documented here.
 Version numbers follow [pyproject.toml](pyproject.toml): patch bumps for
 fixes, minor bumps for features.
 
+## 0.4.12 — 2026-12-09
+
+Real-time callback robustness and input validation (issue #71). Engine DSP is unchanged; audio output is bit-identical.
+
+- `RtCallback` no longer raises inside the audio callback when PortAudio delivers more frames than the stream `blocksize` (before: `ValueError: could not broadcast input array from shape (150,) into shape (64,)`, which aborts the stream). The preallocated buffers grow once to the larger size; the steady-state path is still allocation-free.
+- Channel numbers are 1-based. `RtCallback` now raises `ValueError` for a channel below 1 or a `blocksize` below 1, and `nullyn rt` exits with a clear message for `--mic-channel`, `--ref-channel` or `--output-channel` below 1 before opening any device. Before, channel 0 became index -1 and silently used the last channel.
+- New `tests/test_rt_callback.py` (17 cases): channel routing, short and oversize frames (oversize output checked bit-exact against the engine), xrun counters, timing-ring wrap order, CLI channel validation, and `nullyn process --ref` including the sample-rate mismatch error. Line coverage: `rt.py` 62% → 90%, `cli.py` 67% → 74%, package 84% → 86%.
+
 ## 0.4.11 — 2026-12-08
 
 Engine ignores NaN and infinite input samples instead of being poisoned by them (issue #69). Output for finite input is unchanged.
